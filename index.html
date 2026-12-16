@@ -1,0 +1,95 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>ماسح الدعوات</title>
+
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+      background: #f8f8f8;
+    }
+
+    h2 {
+      margin-bottom: 25px;
+    }
+
+    button {
+      padding: 13px 25px;
+      font-size: 17px;
+      border: none;
+      border-radius: 8px;
+      background: #315b48;
+      color: white;
+      cursor: pointer;
+    }
+
+    #reader {
+      max-width: 400px;
+      margin: 25px auto;
+    }
+
+    #result {
+      margin: 20px;
+      font-size: 18px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>استقبال المدعوين</h2>
+
+  <button onclick="startScanner()">فتح الكاميرا</button>
+
+  <div id="reader"></div>
+  <div id="result">اضغطي لبدء المسح</div>
+
+  <script>
+    let scanner;
+
+    async function startScanner() {
+      const result = document.getElementById("result");
+
+      try {
+        scanner = new Html5Qrcode("reader");
+
+        const cameras = await Html5Qrcode.getCameras();
+
+        if (!cameras.length) {
+          throw new Error("لم يتم العثور على كاميرا");
+        }
+
+        const camera =
+          cameras.find(c => /back|rear|environment/i.test(c.label))
+          || cameras[cameras.length - 1];
+
+        await scanner.start(
+          camera.id,
+          { fps: 10, qrbox: 250 },
+          async (decodedText) => {
+            result.textContent = "تمت قراءة الباركود بنجاح";
+            await scanner.stop();
+            result.textContent += ": " + decodedText;
+          }
+        );
+
+        result.textContent = "وجّهي الكاميرا نحو الباركود";
+
+      } catch (error) {
+        result.textContent =
+          "تعذر تشغيل الكاميرا: " + error.message;
+      }
+    }
+  </script>
+
+</body>
+</html>
