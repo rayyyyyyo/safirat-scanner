@@ -69,10 +69,17 @@
 <button id="startButton" onclick="startScanner()">
   فتح الماسح
 </button>
-
+<button onclick="testConnection()">اختبار الاتصال</button>
 <div id="reader"></div>
 <div id="result">أدخلي الرقم السري ثم افتحي الماسح</div>
-
+  async function testConnection() {
+  try {
+    const response = await sendAttendance("TEST", "0000");
+    showResult("نتيجة الاختبار: " + response);
+  } catch (error) {
+    showResult("فشل الاختبار: " + error.message);
+  }
+}
 <script>
 
 const GOOGLE_SCRIPT_URL =
