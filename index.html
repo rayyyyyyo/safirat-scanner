@@ -4,8 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-
-  <title>ماسح الدعوات</title>
+  <title>ماسح سفيرات القرآن</title>
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
@@ -17,79 +16,193 @@
       background: #f8f8f8;
     }
 
-    h2 {
-      margin-bottom: 25px;
+    input, button {
+      padding: 13px;
+      margin: 8px;
+      font-size: 16px;
+      border-radius: 8px;
+    }
+
+    input {
+      width: 80%;
+      max-width: 300px;
+      border: 1px solid #ccc;
     }
 
     button {
-      padding: 13px 25px;
-      font-size: 17px;
       border: none;
-      border-radius: 8px;
       background: #315b48;
       color: white;
       cursor: pointer;
     }
 
+    button:disabled {
+      opacity: .5;
+    }
+
     #reader {
       max-width: 400px;
-      margin: 25px auto;
+      margin: 20px auto;
     }
 
     #result {
-      margin: 20px;
+      margin: 20px auto;
       font-size: 18px;
       font-weight: bold;
+      line-height: 1.8;
     }
   </style>
 </head>
 
 <body>
 
-  <h2>استقبال المدعوين</h2>
+<h2>استقبال المدعوين</h2>
 
-  <button onclick="startScanner()">فتح الكاميرا</button>
+<input
+  id="pin"
+  type="password"
+  placeholder="الرقم السري للموظفة"
+>
 
-  <div id="reader"></div>
-  <div id="result">اضغطي لبدء المسح</div>
+<br>
 
-  <script>
-    let scanner;
+<button id="startButton" onclick="startScanner()">
+  فتح الماسح
+</button>
 
-    async function startScanner() {
-      const result = document.getElementById("result");
+<div id="reader"></div>
+<div id="result">أدخلي الرقم السري ثم افتحي الماسح</div>
 
-      try {
-        scanner = new Html5Qrcode("reader");
+<script>
 
-        const cameras = await Html5Qrcode.getCameras();
+const GOOGLE_SCRIPT_URL =
+"https://script.google.com/macros/s/AKfycbxD0A1rVxvNy2qz_mrlc_xBp6ttJD1sqPaCpZoYamqc4VPsAeUa3paD9ZfOfxiDJCqJ/exec";
 
-        if (!cameras.length) {
-          throw new Error("لم يتم العثور على كاميرا");
-        }
+let scanner = null;
+let busy = false;
 
-        const camera =
-          cameras.find(c => /back|rear|environment/i.test(c.label))
-          || cameras[cameras.length - 1];
+function showResult(message) {
+  document.getElementById("result").textContent = message;
+}
 
-        await scanner.start(
-          camera.id,
-          { fps: 10, qrbox: 250 },
-          async (decodedText) => {
-            result.textContent = "تمت قراءة الباركود بنجاح";
-            await scanner.stop();
-            result.textContent += ": " + decodedText;
-          }
-        );
+function sendAttendance(token, pin) {
 
-        result.textContent = "وجّهي الكاميرا نحو الباركود";
+  return new Promise((resolve, reject) => {
 
-      } catch (error) {
-        result.textContent =
-          "تعذر تشغيل الكاميرا: " + error.message;
-      }
+    const callbackName = "attendanceCallback";
+
+    window[callbackName] = function(response) {
+      cleanup();
+      resolve(response);
+    };
+
+    const script = document.createElement("script");
+
+    const params = new URLSearchParams({
+      action: "register",
+      token: token,
+      pin: pin,
+      callback: callbackName
+    });
+
+    script.src = GOOGLE_SCRIPT_URL + "?" + params.toString();
+
+    let timeout = setTimeout(() => {
+      cleanup();
+      reject(new Error("انتهت مهلة الاتصال بالنظام"));
+    }, 20000);
+
+    function cleanup() {
+      clearTimeout(timeout);
+      delete window[callbackName];
+      script.remove();
     }
-  </script>
+
+    script.onerror = function() {
+      cleanup();
+      reject(new Error("تعذر الاتصال بقاعدة البيانات"));
+    };
+
+    document.body.appendChild(script);
+  });
+}
+
+async function startScanner() {
+
+  if (busy) return;
+
+  const pin = document.getElementById("pin").value.trim();
+
+  if (!pin) {
+    alert("أدخلي الرقم السري");
+    return;
+  }
+
+  if (typeof Html5Qrcode === "undefined") {
+    showResult("تعذر تحميل مكتبة الماسح");
+    return;
+  }
+
+  busy = true;
+  document.getElementById("startButton").disabled = true;
+
+  try {
+
+    scanner = new Html5Qrcode("reader");
+
+    const cameras = await Html5Qrcode.getCameras();
+
+    if (!cameras.length) {
+      throw new Error("لم يتم العثور على كاميرا");
+    }
+
+    const camera =
+      cameras.find(c => /back|rear|environment/i.test(c.label))
+      || cameras[cameras.length - 1];
+
+    await scanner.start(
+      camera.id,
+      { fps: 10, qrbox: 250 },
+
+      async (token) => {
+
+        if (!busy) return;
+
+        showResult("جارٍ التحقق من الدعوة...");
+
+        try {
+
+          await scanner.stop();
+
+          const response = await sendAttendance(token, pin);
+
+          showResult(response);
+
+        } catch (error) {
+
+          showResult("تعذر تسجيل الحضور: " + error.message);
+
+        } finally {
+
+          busy = false;
+          document.getElementById("startButton").disabled = false;
+
+        }
+      }
+    );
+
+    showResult("الكاميرا تعمل، وجّهيها نحو الباركود");
+
+  } catch (error) {
+
+    showResult("تعذر تشغيل الكاميرا: " + error.message);
+
+    busy = false;
+    document.getElementById("startButton").disabled = false;
+  }
+}
+
+</script>
 
 </body>
 </html>
