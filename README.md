@@ -1,0 +1,1 @@
+# safirat-scanner
